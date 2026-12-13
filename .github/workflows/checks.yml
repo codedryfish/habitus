@@ -15,7 +15,10 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -c requirements.lock ".[dev]"
       - run: ruff check . && ruff format --check .
-      - run: node --check habitus/static/app.js && node --check habitus/static/icons.js
+      - run: |
+          for script in habitus/static/*.js; do
+            node --check "$script"
+          done
       - run: python -m pytest -q
   container:
     runs-on: ubuntu-latest

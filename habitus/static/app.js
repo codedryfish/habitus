@@ -1,3 +1,4 @@
+import { photoInbox } from './inbox.js'
 import { icon } from './icons.js'
 const $ = (s) => document.querySelector(s),
   main = $('main'),
@@ -20,6 +21,10 @@ const colours = {
   silver: '#bec5d0',
   blue: '#5784c5',
   green: '#46765d',
+  purple: '#74458a',
+  pink: '#d78d9b',
+  yellow: '#d6b347',
+  orange: '#da7639',
   red: '#ae3845',
   cream: '#f4e8d1',
   burgundy: '#721b34',
@@ -132,7 +137,7 @@ function today() {
     weather() +
     `<div class="row between proposal-head"><h1>Today’s proposal</h1><div class="segment" role="group" aria-label="Register">${switcher}</div></div>
  <section class="panel proposal">
- ${count ? `<div class="grid" style="--cols:${Math.max(count, 3)}">${p.items.map((s) => piece(items[s], true)).join('')}</div>` : empty('No available pieces in this register.', `<div>${btn('new', 'Add a piece', 'plus', 'primary')}</div>`)}
+ ${count ? `<div class="grid" style="--cols:${Math.max(count, 3)}">${p.items.map((s) => piece(items[s], true)).join('')}</div>` : empty('No available pieces in this register.', `<div>${btn('photos', 'Add photos', 'camera', 'primary')}</div>`)}
  <div class="row between proposal-base">
  <div class="grow"><div class="row tight reason">${icon('reason', 18)}<span>${esc(p.reason)} ${p.gaps.length ? '<a href="#shopping" class="ember">View gaps →</a>' : ''}</span></div>
  ${src('rules engine · items · wear_log · Open-Meteo')}</div>
@@ -159,7 +164,15 @@ function wardrobe() {
     fibre: [...new Set(snap.items.map((i) => i.fibre).filter(Boolean))].sort(),
   }
   return (
-    heading('Wardrobe', btn('import', 'Import', 'upload') + btn('new', 'Add piece', 'plus', 'primary')) +
+    heading(
+      'Wardrobe',
+      btn('import', 'Import', 'upload') +
+        btn('new', 'Add piece', 'plus') +
+        btn('photos', 'Add photos', 'camera', 'primary'),
+    ) +
+    (snap.inbox?.photos.length
+      ? `<a class="row between inbox-link panel" href="#inbox"><span class="row">${icon('camera', 20)} Photo inbox ${chip(snap.inbox.photos.length + ' draft' + (snap.inbox.photos.length === 1 ? '' : 's'), 'ember')}</span><span class="row tight">Review ${icon('arrow')}</span></a>`
+      : '') +
     `<div class="filters">
  <input type="search" value="${esc(filters.q)}" placeholder="Search wardrobe…" aria-label="Search wardrobe" name="q">${Object.entries(
    choices,
@@ -437,7 +450,7 @@ function editItem(i = {}) {
   form(
     i.slug ? 'Edit piece' : 'Add piece',
     `<div class="fields">${field('name', i.name, null, true)}${field('category', i.category, categories(), true)}</div>
- <label class="drop">${icon('camera', 22)}<span>${i.photo ? 'Replace photo' : 'Drop a photo or choose a file *'}</span><input name="file" accept="image/jpeg,image/png,image/webp" type="file" ${i.slug ? '' : 'required'}><img alt="" ${i.photo ? `src="/thumbs/${i.photo}"` : 'hidden'}></label>
+ <label class="drop">${icon('camera', 22)}<span>${i.photo ? 'Replace photo' : 'Drop a photo or choose a file *'}</span><input name="file" accept="image/jpeg,image/png,image/webp${snap.inbox?.heic?',.heic,.heif':''}" type="file" ${i.slug ? '' : 'required'}><img alt="" ${i.photo ? `src="/thumbs/${i.photo}"` : 'hidden'}></label>
  ${field('register', i.register || reg, snap.registers, true)}
  <details ${i.slug ? 'open' : ''}><summary>Garment details & care</summary><div class="fields">${more}</div></details>
  ${i.slug ? btn('delete', 'Delete piece', '', 'text', i.slug) : ''}`,
@@ -622,6 +635,9 @@ function actions(action, id) {
       filters = {}
       paint()
       break
+    case 'photos':
+      location.hash = 'inbox'
+      break
     case 'new':
       return editItem()
     case 'edit':
@@ -687,7 +703,24 @@ function actions(action, id) {
       return write('/shopping/' + id, undefined, 'Moved to archive', 'DELETE')
   }
 }
-const views = { today, wardrobe, looks, care, shopping, insights }
+const photos = photoInbox({
+  api,
+  snapshot: () => snap,
+  esc,
+  opts,
+  src,
+  dot,
+  toast,
+  modal,
+  accepted: async (count) => {
+    filters = {}
+    const latest = await api('/snapshot')
+    await load(latest)
+    if (!latest.inbox.photos.length && tab === 'inbox') location.hash = 'wardrobe'
+    toast(`${count} piece${count === 1 ? '' : 's'} added to your wardrobe`)
+  },
+})
+const views = { today, wardrobe, looks, care, shopping, insights, inbox: photos.view }
 function stamp() {
   const d = new Date(snap.updated_at)
   $('#date').textContent = new Date(snap.today + 'T12:00:00').toLocaleDateString('en-GB', {
@@ -696,18 +729,22 @@ function stamp() {
     month: 'long',
     year: 'numeric',
   })
+  if (snap.collection) $('#date').textContent += ' · ' + snap.collection
   $('#stamp').textContent = 'updated ' + d.toLocaleTimeString('en-GB', { timeZone: snap.timezone })
   const age = Math.max(0, Math.floor((Date.now() - d) / 60000))
   $('footer').innerHTML =
     `<span class="row tight">${icon('lock', 14)} Local SQLite · egress ${snap.weather.error?.includes('disabled') ? 'disabled' : 'limited to Open-Meteo'}</span><span class="mono">src: snapshot.json · ${age < 1 ? 'just now' : age + 'm ago'}</span>`
 }
 function paint() {
-  tab = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today'
-  document.title = 'Habitus · ' + title(tab)
+  tab = Object.hasOwn(views, location.hash.slice(1)) ? location.hash.slice(1) : 'today'
+  const parent = tab === 'inbox' ? 'wardrobe' : tab
+  document.title = ['Habitus', snap.collection, tab === 'inbox' ? 'Photo inbox' : title(tab)]
+    .filter(Boolean)
+    .join(' · ')
   $('nav').innerHTML = tabs
     .map(
       (k) =>
-        `<a href="#${k}" ${tab === k ? 'aria-current="page"' : ''}>${icon(k, 18)}${title(k)}${k === 'care' && snap.care.overdue.length + snap.care.today.length ? `<span class="count">${snap.care.overdue.length + snap.care.today.length}</span>` : ''}</a>`,
+        `<a href="#${k}" ${parent === k ? 'aria-current="page"' : ''}>${icon(k, 18)}${title(k)}${k === 'care' && snap.care.overdue.length + snap.care.today.length ? `<span class="count">${snap.care.overdue.length + snap.care.today.length}</span>` : ''}</a>`,
     )
     .join('')
   const active = $('nav [aria-current]')
@@ -717,6 +754,7 @@ function paint() {
   )
     active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   main.innerHTML = views[tab]()
+  if (tab === 'inbox') photos.render()
   stamp()
 }
 async function load(data = null) {
@@ -754,14 +792,28 @@ async function poll() {
   const rendering = snap?.renders.some((j) => ['queued', 'rendering'].includes(j.status))
   if (!busy && !dialog.open && !document.hidden && !document.activeElement.closest('.filters')) {
     try {
-      const current = await api('/snapshot')
-      if (!busy && !dialog.open && current.updated_at !== snap?.updated_at) await load(current)
-      else if (snap) stamp()
+      if (tab === 'inbox') {
+        photos.sync(await api('/inbox'))
+        stamp()
+      } else {
+        const current = await api('/snapshot')
+        if (
+          !busy &&
+          !dialog.open &&
+          tab !== 'inbox' &&
+          (current.updated_at !== snap?.updated_at || current.inbox?.revision !== snap?.inbox?.revision)
+        )
+          await load(current)
+        else if (snap) stamp()
+      }
     } catch {
       $('#stamp').textContent = 'offline'
     }
   }
-  setTimeout(poll, rendering || tab === 'looks' ? 1800 : 15000)
+  setTimeout(
+    poll,
+    tab === 'inbox' ? (photos.working() ? 1200 : 3500) : rendering || tab === 'looks' ? 1800 : 5000,
+  )
 }
 load()
   .catch((err) => (main.innerHTML = empty(err.message)))

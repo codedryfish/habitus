@@ -16,7 +16,38 @@ cp habitus.example.toml habitus.local.toml
 
 Open [Habitus on loopback](http://127.0.0.1:8765). The demo has 30 fictional pieces with locally generated photos, wear histories, care reminders, a shopping list and three saved looks. Select **Looks → Render** to generate a portrait after configuring ComfyUI. The seed refuses to overwrite an existing wardrobe.
 
-For an empty wardrobe, skip the seed step. To keep the demo separate, set `HABITUS_DATA=data/demo` for both the seed and server commands. To switch to a fresh wardrobe later, stop the process and run `HABITUS_DATA=data/personal ./hab serve`. Use the same environment for CLI commands. In the browser, use **Wardrobe → Add piece** with a name, category and JPEG, PNG or WebP photo, or **Wardrobe → Import** for a batch.
+For an empty wardrobe, skip the seed step. To keep the demo separate, set `HABITUS_DATA=data/demo` for both the seed and server commands. To switch to a fresh wardrobe later, stop the process and run `HABITUS_DATA=data/personal ./hab serve`. Use the same environment for CLI commands. The quickest way to start is **Wardrobe → Add photos**. You can also use **Add piece** for manual entry or **Import** for CSV and JSON.
+
+## Photo inbox
+
+1. Open [Photo inbox](http://127.0.0.1:8765/#inbox). Drop a batch, paste an image or select several files. On a phone you can use **Take photo**. Use one garment or one pair of shoes per image, ideally centred in good light. JPEG, PNG and WebP work on all hosts. A Mac host also accepts HEIC and HEIF through its local image converter.
+2. Each photo becomes a draft immediately. Exact duplicate files already in the wardrobe or inbox are skipped. Failed uploads are reported individually. It is safe to leave after the uploads finish. Analysis continues while the server runs.
+3. Review the suggestions inline. Each edit is saved locally. Changing colour or category updates the suggested name until you type your own. Clear the name to restore automatic naming. Apply a category or register to all photos or just the ticked ones. The default register is the first configured key.
+4. Choose **Add ready** to accept every ready draft, or tick specific photos and use **Add selected**. Missing categories stay in the inbox. Only accepted pieces enter recommendations, care and totals. Open any piece in Wardrobe to edit more details later.
+
+Drafts are persisted in SQLite with re-encoded images under the configured data folder's `inbox/` directory. Staged edits update the inbox portion of the snapshot without repeated weather requests. Acceptance adds the selected garments in one transaction, generates distinct slugs even for identical names and refreshes the full snapshot. Discard only affects selected drafts.
+
+### Optional local image recognition
+
+On Apple silicon, set `vision_model` to an **existing local MLX vision model directory** and `vision_python` to the Python executable of an environment with `mlx_vlm` installed. See [the config example](habitus.example.toml). The local helper was tested with MLX-VLM 0.7.12 and a 4-bit Qwen vision model. It processes a thumbnail at a time, disables model downloads and telemetry, and exits after 60 seconds idle by default. No photo is sent to a remote API. The model supplies tentative category, type and colour only. Check its guesses. Manual corrections take priority even if suggestions arrive later.
+
+Without that model the inbox can still sample a colour and recognise garment words in filenames. Use the batch category control for camera filenames such as IMG_0012. A failed analysis leaves an editable draft with a retry action.
+
+The photo CLI can also import a whole folder. Run `inbox analyse` to drain the local queue when the web service is stopped. The service normally handles this automatically. Use the draft IDs returned by `inbox`.
+
+```sh
+./hab inbox add ./wardrobe-photos
+./hab inbox add coat.jpg shoes.png
+./hab inbox
+./hab inbox analyse
+./hab inbox edit 1 2 --fields '{"register":"street"}'
+./hab inbox edit 1 --fields '{"name":"Field coat","category":"outerwear","colours":["Olive"]}'
+./hab inbox accept 1 2
+./hab inbox retry 3
+./hab inbox discard 4
+```
+
+The browser posts each photo to `/api/inbox` as multipart field `file`. GET returns the inbox. PATCH takes `ids` and a `fields` object. DELETE discards a list of `ids`. POST to `/api/inbox/accept` or `/api/inbox/retry` with `{"ids":[1,2]}` to approve or reanalyse a selection.
 
 ## Configuration and privacy
 
