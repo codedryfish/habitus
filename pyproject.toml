@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "habitus-wardrobe"
+version = "1.0.0"
+description = "A private, single-user wardrobe instrument"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "pydantic>=2.10,<3",
+  "uvicorn>=0.35,<1",
+  "httpx>=0.28,<0.29",
+  "pillow>=12.2,<14",
+  "python-multipart>=0.0.20,<1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.13,<1"]
+
+[project.scripts]
+hab = "habitus.cli:main"
+
+[tool.setuptools]
+packages = ["habitus"]
+
+[tool.setuptools.package-data]
+habitus = ["migrations/*.sql", "static/*", "static/fonts/*", "static/demo/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
