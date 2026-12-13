@@ -1,0 +1,30 @@
+const shapes = {
+  today: 'M4 5h16v15H4z M4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
+  wardrobe: 'M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0Z',
+  looks: 'M4 3h16v18H4Z M4 17l5-5 4 4 3-3 4 4 M15 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  care: 'M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0C19 11 15 7 12 2Z M9 15a3 3 0 0 0 3 3',
+  insights: 'M4 20v-7m6 7V4m6 16V9m5 11H2',
+  shopping: 'M5 7h14l2 14H3Z M9 9V6a3 3 0 0 1 6 0v3',
+  refresh: 'M20 10a8 8 0 0 0-14-3l-2 3m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6',
+  pin: 'M19 10q0 5-7 12-7-7-7-12a7 7 0 1 1 14 0Zm-4 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  cloud: 'M6 17h12a4.5 4.5 0 1 0-1-9A6.5 6.5 0 0 0 4.6 10 3.6 3.6 0 0 0 6 17Z',
+  rain: 'M5 14a3.5 3.5 0 0 1 0-7 6 6 0 0 1 11.7-.8A4.1 4.1 0 1 1 18 14M9 14l-1.2 3m5.5-3L11 20m6-6-1.2 3M6.6 20l-.3.8m8.4-.8-.3.8',
+  sun: 'M17.5 12a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0 M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20m0-16-1.5 1.5m-13 13L4 20',
+  snow: 'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3',
+  bookmark: 'M6 3h12v18l-6-4-6 4Z',
+  check: 'M4 12l5 5L20 6',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M6 18 18 6',
+  upload: 'M12 16V3M6 9l6-6 6 6M4 15v5h16v-5',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  out: 'M5 19 19 5M7 5h12v12',
+  edit: 'm4 16 12-12 4 4L8 20H4v-4ZM13 7l4 4',
+  reason: 'M9 18h6M10 21h4M9 15C9 13 6 12 6 8a6 6 0 0 1 12 0c0 4-3 5-3 7',
+  lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 1 1 8 0v3m-4 5v2',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+}
+export function icon(name, size = 17) {
+  return `<svg class="symbol" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[name]}"/></svg>`
+}

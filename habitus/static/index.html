@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#05060a" />
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <title>Habitus · Today</title>
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="wrap">
+      <header>
+        <div class="mast row">
+          <a href="#today" class="brand row"
+            ><img alt="" src="/static/mark.svg" width="39" height="39" />HABITUS</a
+          >
+          <span id="date"></span>
+          <div class="spacer"></div>
+          <span id="stamp" class="mono"></span>
+          <button
+            id="refresh"
+            class="icon"
+            aria-label="Refresh snapshot"
+            title="Refresh snapshot"
+          ></button>
+        </div>
+        <nav aria-label="Workspace"></nav>
+      </header>
+      <main id="content" tabindex="-1"><p role="status">Reading local wardrobe…</p></main>
+      <footer></footer>
+    </div>
+    <dialog aria-labelledby="dialogtitle"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>Enable JavaScript to open your local wardrobe.</noscript>
+  </body>
+</html>

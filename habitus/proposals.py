@@ -86,11 +86,11 @@ def propose(config: Config, items: list[Row], register: str, day: Row | None) ->
         reasons.append(f"{high:g}°C high — {band}")
     if wet:
         reasons.append(
-            f"rain {rain:g}% — no suede" + ("; wool preferred" if not (warm or indoor) else "")
+            f"rain {rain:g}% — no suede" + (", wool preferred" if not (warm or indoor) else "")
         )
     if not indoor and not warm:
         choose(("outerwear", "jacket"), "long coat" if cold else "mid coat")
-    top = "knit" if cold or (high is not None and high < 15) else "shirt"
+    top = "knit" if high is None or high < 15 else "shirt"
     choose((top, "knit" if top == "shirt" else "shirt"), "light top", top)
     choose(("bottom", "suit"), "trousers or suit")
     choose(("shoes",), "rain-safe shoes" if wet else "shoes")
