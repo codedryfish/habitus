@@ -27,7 +27,14 @@ def connect(config: Config, *, write: bool = False) -> Iterator[DB]:
 
 
 def migrate(config: Config) -> None:
-    for folder in (config.data, config.data / "photos", config.data / "thumbs", config.renders):
+    for folder in (
+        config.data,
+        config.data / "photos",
+        config.data / "thumbs",
+        config.data / "inbox" / "photos",
+        config.data / "inbox" / "thumbs",
+        config.renders,
+    ):
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     (config.data / "egress.log").touch(exist_ok=True)
     with connect(config) as db:

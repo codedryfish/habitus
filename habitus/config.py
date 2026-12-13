@@ -41,6 +41,7 @@ class Config:
     render_dir: Path | None = None
     host: str = "127.0.0.1"
     port: int = 8765
+    collection: str = ""
     city: str = "London"
     latitude: float = 51.5072
     longitude: float = -0.1276
@@ -49,6 +50,10 @@ class Config:
     refresh_minutes: int = 60
     weather_enabled: bool = True
     weather_timeout: float = 3
+    vision_model: Path | None = None
+    vision_python: Path | None = None
+    vision_timeout: int = 150
+    vision_idle_seconds: int = 60
     registers: dict[str, str] = field(
         default_factory=lambda: {
             "work": "Work",
@@ -101,7 +106,14 @@ class Config:
             or not -180 <= self.longitude <= 180
             or len(self.currency) != 3
             or not (self.currency.isascii() and self.currency.isalpha() and self.currency.isupper())
-            or min(self.weather_timeout, self.render_timeout, self.steps) <= 0
+            or min(
+                self.weather_timeout,
+                self.render_timeout,
+                self.steps,
+                self.vision_timeout,
+                self.vision_idle_seconds,
+            )
+            <= 0
             or any(n % 8 or not 256 <= n <= 2048 for n in (self.sample_width, self.sample_height))
         ):
             raise ValueError("Invalid location, currency, timing or sample dimensions")
@@ -115,7 +127,7 @@ def load() -> Config:
     )
     if "HABITUS_DATA" in os.environ:
         opts["data"] = os.environ["HABITUS_DATA"]
-    for key in ("data", "render_dir"):
+    for key in ("data", "render_dir", "vision_model", "vision_python"):
         if key in opts:
             opts[key] = Path(opts[key]).expanduser()
     return Config(**opts)

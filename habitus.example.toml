@@ -3,6 +3,8 @@ data = "data"
 # render_dir = "data/renders"
 host = "127.0.0.1"
 port = 8765
+# Optional label shown next to the date, useful for separate demo and personal stores.
+collection = ""
 city = "London"
 latitude = 51.5072
 longitude = -0.1276
@@ -11,6 +13,12 @@ currency = "GBP"
 refresh_minutes = 60
 weather_enabled = true
 weather_timeout = 3
+
+# Optional offline photo suggestions on Apple silicon. Use local paths only.
+# vision_model = "/path/to/local/vision-model"
+# vision_python = "/path/to/venv/bin/python"
+vision_idle_seconds = 60
+vision_timeout = 150
 
 comfy_url = "http://127.0.0.1:8189"
 checkpoint = "sd_xl_base_1.0.safetensors"

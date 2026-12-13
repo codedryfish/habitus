@@ -5,6 +5,9 @@ import hashlib
 import io
 import json
 import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -44,24 +47,65 @@ ALIASES = {
 }
 
 
-def photo(config: Config, raw: bytes, *, preview: bool = False) -> str:
+def _convert_heic(raw: bytes) -> bytes:
+    if sys.platform != "darwin":
+        raise ValueError("Choose a JPEG, PNG or WebP. HEIC import requires macOS.")
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "photo.heic"
+        destination = Path(folder) / "photo.jpg"
+        source.write_bytes(raw)
+        try:
+            subprocess.run(
+                [
+                    "/usr/bin/sips",
+                    "-Z",
+                    "2200",
+                    "-s",
+                    "format",
+                    "jpeg",
+                    str(source),
+                    "--out",
+                    str(destination),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
+            return destination.read_bytes()
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise ValueError("Could not read HEIC. Try a JPEG export.") from exc
+
+
+def decode_photo(raw: bytes) -> Image.Image:
     if not raw or len(raw) > MAX_PHOTO:
         raise ValueError("Choose a photo up to 12 MiB")
+    if raw[4:8] == b"ftyp" and raw[8:12] in (b"heic", b"heix", b"mif1", b"hevc"):
+        raw = _convert_heic(raw)
     try:
         with Image.open(io.BytesIO(raw), formats=["PNG", "JPEG", "WEBP"]) as im:
             if im.width * im.height > 36_000_000:
                 raise ValueError("Maximum photo resolution is 36 megapixels")
-            original = ImageOps.exif_transpose(im).convert("RGB")
+            return ImageOps.exif_transpose(im).convert("RGB")
     except (OSError, Image.DecompressionBombError, SyntaxError) as exc:
         raise ValueError("Choose a valid JPEG, PNG or WebP photo") from exc
-    key = hashlib.sha256(raw).hexdigest() + ".jpg"
-    if preview:
-        return key
+
+
+def encode_photo(original: Image.Image) -> dict[str, bytes]:
+    images = {}
     for folder, size in (("photos", 2200), ("thumbs", 520)):
         original.thumbnail((size, size), Image.Resampling.LANCZOS)
         out = io.BytesIO()
         original.save(out, "JPEG", quality=90, exif=b"")
-        atomic(config.data / folder / key, out.getvalue())
+        images[folder] = out.getvalue()
+    return images
+
+
+def photo(config: Config, raw: bytes, *, preview: bool = False) -> str:
+    key = hashlib.sha256(raw).hexdigest() + ".jpg"
+    original = decode_photo(raw)
+    if not preview:
+        for folder, content in encode_photo(original).items():
+            atomic(config.data / folder / key, content)
     return key
 
 

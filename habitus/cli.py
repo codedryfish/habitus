@@ -11,12 +11,14 @@ from pathlib import Path
 import uvicorn
 from pydantic import ValidationError
 
+from . import inbox
 from .config import Config, load
 from .db import DB, Row, connect, migrate, rows
 from .ingest import MAX_PHOTO, ingest, photo
 from .records import edit, explain, put_item, remove, select
 from .render import enqueue, run_next
-from .snapshot import read, recompute
+from .snapshot import read, recompute, refresh_inbox
+from .vision import LocalVision
 
 
 def parser() -> argparse.ArgumentParser:
@@ -60,6 +62,15 @@ def parser() -> argparse.ArgumentParser:
             p.add_argument("--preview", action="store_true")
     for cmd in ("care-done", "care-cancel", "shop-drop"):
         commands.add_parser(cmd).add_argument("id", type=int)
+    photos = commands.add_parser("inbox", help="Capture, refine or approve photos")
+    operations = photos.add_subparsers(dest="operation")
+    operations.add_parser("add").add_argument("paths", type=Path, nargs="+")
+    operations.add_parser("analyse")
+    for op in ("edit", "accept", "discard", "retry"):
+        command = operations.add_parser(op)
+        command.add_argument("ids", type=int, nargs="+", metavar="ID")
+        if op == "edit":
+            command.add_argument("--fields", type=json.loads, required=True, metavar="JSON")
     render = commands.add_parser("render")
     render.add_argument("outfit_id")
     render.add_argument("--enqueue-only", action="store_true")
@@ -123,9 +134,62 @@ def mutate(db: DB, cfg: Config, a: argparse.Namespace) -> object:
     return put_item(db, cfg, patch, a.slug)
 
 
+def inbox_command(a: argparse.Namespace, cfg: Config) -> object:
+    if not a.operation:
+        return refresh_inbox(cfg)
+    if a.operation == "add":
+        results = []
+        for path in a.paths:
+            files = (
+                sorted(
+                    p
+                    for p in path.iterdir()
+                    if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".heif", ".heic"}
+                )
+                if path.is_dir()
+                else [path]
+            )
+            for file in files:
+                try:
+                    if not file.is_file():
+                        raise ValueError("Expected an image file")
+                    with file.open("rb") as stream:
+                        outcome = inbox.stage(cfg, stream.read(MAX_PHOTO + 1), file.name)
+                except (ValueError, OSError) as exc:
+                    outcome = {"error": str(exc)}
+                results.append({"file": file.name, **outcome})
+                refresh_inbox(cfg)
+        return {
+            "results": results,
+            "valid": bool(results) and all("error" not in r for r in results),
+        }
+    if a.operation == "analyse":
+        if not cfg.vision_model:
+            raise ValueError("Configure a local vision model first")
+        model = LocalVision(cfg)
+        try:
+            while inbox.analyse_next(cfg, model):
+                pass
+        finally:
+            model.close()
+    elif a.operation == "edit":
+        inbox.change(cfg, a.ids, a.fields)
+    elif a.operation == "retry":
+        inbox.retry(cfg, a.ids)
+    elif a.operation == "accept":
+        slugs = inbox.finish(cfg, a.ids, accept=True)
+        recompute(cfg)
+        return {"slugs": slugs}
+    elif a.operation == "discard":
+        inbox.finish(cfg, a.ids, accept=False)
+    return refresh_inbox(cfg)
+
+
 def dispatch(a: argparse.Namespace, cfg: Config) -> object:
     migrate(cfg)
     cmd = a.cmd
+    if cmd == "inbox":
+        return inbox_command(a, cfg)
     if cmd == "serve":
         from .api import create_app
 

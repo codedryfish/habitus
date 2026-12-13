@@ -18,7 +18,7 @@ from seed_demo import seed
 def test_migrations_repeat_wal_and_constraints(cfg: Config) -> None:
     migrate(cfg)
     with connect(cfg) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
         assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert {r["name"] for r in rows(db, "PRAGMA index_list(wear_log)")} >= {

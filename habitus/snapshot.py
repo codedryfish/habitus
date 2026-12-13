@@ -2,11 +2,12 @@
 
 import fcntl
 import json
+import sys
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from typing import get_args
 
-from . import care, weather
+from . import care, inbox, weather
 from .config import Config
 from .db import DB, Row, connect, publish, rows
 from .proposals import propose
@@ -85,6 +86,29 @@ def looks(db: DB) -> list[Row]:
     return outfits
 
 
+def inbox_state(db: DB, config: Config) -> Row:
+    return {
+        "photos": inbox.listing(db, config),
+        "vision": bool(config.vision_model),
+        "heic": sys.platform == "darwin",
+        "revision": config.now().isoformat(),
+    }
+
+
+def refresh_inbox(config: Config) -> Row:
+    """Publish draft-only changes without making a forecast request for every photo."""
+    path = config.data / "snapshot.json"
+    if not path.exists():
+        return recompute(config)["inbox"]
+    with (config.data / "snapshot.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        snapshot = json.loads(path.read_text())
+        with connect(config) as db:
+            snapshot["inbox"] = inbox_state(db, config)
+        publish(path, snapshot)
+        return snapshot["inbox"]
+
+
 def recompute(config: Config) -> Row:
     # Serialise CLI and service publishers, but never hold SQLite over HTTP.
     with (config.data / "snapshot.lock").open("a") as lock:
@@ -128,9 +152,11 @@ def recompute(config: Config) -> Row:
                 "timezone": config.timezone,
                 "registers": config.registers,
                 "currency": config.currency,
+                "collection": config.collection,
                 "categories": list(get_args(Category)),
                 "fields": Garment.model_json_schema()["properties"],
                 "items": items,
+                "inbox": inbox_state(db, config),
                 "weather": forecast,
                 "proposals": proposals,
                 "gaps": gaps,
@@ -152,6 +178,7 @@ def recompute(config: Config) -> Row:
 
 def read(config: Config) -> Row:
     try:
-        return json.loads((config.data / "snapshot.json").read_text())
+        snapshot = json.loads((config.data / "snapshot.json").read_text())
+        return snapshot if "inbox" in snapshot else recompute(config)
     except (FileNotFoundError, json.JSONDecodeError):
         return recompute(config)

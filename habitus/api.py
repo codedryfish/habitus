@@ -15,12 +15,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
+from . import inbox
 from .config import Config, load, private_host
 from .db import DB, Missing, Row, connect, find, migrate
 from .ingest import MAX_PHOTO, ingest, photo
 from .records import Record, edit, explain, put_item, remove, select
 from .render import enqueue, run_next
-from .snapshot import read, recompute
+from .snapshot import read, recompute, refresh_inbox
+from .vision import LocalVision
 
 STATIC = Path(__file__).with_name("static")
 T = TypeVar("T")
@@ -31,6 +33,14 @@ class Import(Record):
     text: str = Field(max_length=4 * 1024 * 1024)
     format: Literal["csv", "json"]
     commit: bool = False
+
+
+class Photos(Record):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+class PhotoEdit(Photos):
+    fields: inbox.Changes
 
 
 class Render(Record):
@@ -53,7 +63,22 @@ def create_app(config: Config | None = None, *, background: bool = True) -> Fast
                     log.exception("Background update failed")
                 stop.wait(seconds)
 
+        def analyse() -> None:
+            model = LocalVision(cfg)
+            try:
+                while not stop.is_set():
+                    try:
+                        if inbox.analyse_next(cfg, model):
+                            continue
+                    except Exception:
+                        log.exception("Photo inbox update failed")
+                    stop.wait(1)
+            finally:
+                model.close()
+
         if background:
+            if cfg.vision_model:
+                threading.Thread(target=analyse, daemon=True).start()
             for fn, delay in (
                 (lambda: recompute(cfg), cfg.refresh_minutes * 60),
                 (lambda: run_next(cfg), 1),
@@ -154,6 +179,38 @@ def create_app(config: Config | None = None, *, background: bool = True) -> Fast
                 return entry
         raise Missing("No such garment")
 
+    @app.get("/api/inbox")
+    def drafts() -> Row:
+        return read(cfg)["inbox"]
+
+    @app.post("/api/inbox")
+    def capture(file: Annotated[UploadFile, File()]) -> Row:
+        result = inbox.stage(cfg, file.file.read(MAX_PHOTO + 1), file.filename or "Photo")
+        if not result.get("duplicate"):
+            refresh_inbox(cfg)
+        return result
+
+    @app.patch("/api/inbox")
+    def refine(data: PhotoEdit) -> Row:
+        inbox.change(cfg, data.ids, data.fields.model_dump(by_alias=True, exclude_unset=True))
+        return refresh_inbox(cfg)
+
+    @app.post("/api/inbox/accept")
+    def accept(data: Photos) -> Row:
+        slugs = inbox.finish(cfg, data.ids, accept=True)
+        recompute(cfg)
+        return {"slugs": slugs}
+
+    @app.post("/api/inbox/retry")
+    def retry(data: Photos) -> Row:
+        inbox.retry(cfg, data.ids)
+        return refresh_inbox(cfg)
+
+    @app.delete("/api/inbox")
+    def discard(data: Photos) -> Row:
+        inbox.finish(cfg, data.ids, accept=False)
+        return refresh_inbox(cfg)
+
     @app.post("/api/photos")
     def upload(file: Annotated[UploadFile, File()]) -> Row:
         return {"photo": photo(cfg, file.file.read(MAX_PHOTO + 1))}
@@ -229,6 +286,7 @@ def create_app(config: Config | None = None, *, background: bool = True) -> Fast
 
     for name, path in (
         ("static", STATIC),
+        ("drafts", cfg.data / "inbox"),
         ("photos", cfg.data / "photos"),
         ("thumbs", cfg.data / "thumbs"),
         ("renders", cfg.renders),
