@@ -160,6 +160,10 @@ def portrait(config: Config, oid: int, raw: bytes) -> None:
     path = config.renders / f"outfit-{oid}.png"
     with Image.open(io.BytesIO(raw), formats=["PNG"]) as im:
         im.load()
+        if im.convert("RGB").getbbox() is None:
+            raise ValueError(
+                "ComfyUI returned a black frame. Check the model and GPU precision settings."
+            )
         atomic(path.with_suffix(".original.png"), raw)
         try:
             cropped = ImageOps.fit(im, (832, 1216), method=Image.Resampling.LANCZOS)

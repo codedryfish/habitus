@@ -15,7 +15,7 @@ from habitus.snapshot import read, recompute
 
 def square() -> bytes:
     buf = io.BytesIO()
-    Image.new("RGB", (512, 512)).save(buf, "PNG")
+    Image.new("RGB", (512, 512), "tan").save(buf, "PNG")
     return buf.getvalue()
 
 
@@ -106,3 +106,20 @@ def test_crop_fallback(cfg: Config) -> None:
     with patch("habitus.render.ImageOps.fit", side_effect=ValueError("crop")):
         portrait(cfg, 1, square())
     assert (cfg.renders / "outfit-1.png").read_bytes() == square()
+
+
+def test_black_frame_fails_without_overwriting_previous_image(cfg: Config, job: Row) -> None:
+    portrait(cfg, 1, square())
+    path = cfg.renders / "outfit-1.png"
+    previous = path.read_bytes()
+
+    class BlackFrame:
+        def generate(self, job: Row) -> bytes:
+            buf = io.BytesIO()
+            Image.new("RGB", (512, 512), "black").save(buf, "PNG")
+            return buf.getvalue()
+
+    assert run_next(cfg, BlackFrame())
+    failed = read(cfg)["renders"][0]
+    assert failed["status"] == "failed" and "black frame" in failed["error"]
+    assert path.read_bytes() == previous
