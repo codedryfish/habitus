@@ -1,0 +1,33 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -c requirements.lock ".[dev]"
+      - run: ruff check . && ruff format --check .
+      - run: node --check habitus/static/app.js && node --check habitus/static/icons.js
+      - run: python -m pytest -q
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t habitus .
+      - run: |
+          docker run --rm --network none habitus sh -ec '
+            echo "weather_enabled = false" > /tmp/config.toml
+            export HABITUS_CONFIG=/tmp/config.toml
+            python seed_demo.py
+            hab stats
+            hab serve &
+            python -c "import time, http.client; time.sleep(3); c=http.client.HTTPConnection(\"127.0.0.1\",8765); c.request(\"GET\",\"/api/snapshot\"); assert c.getresponse().status==200"
+          '

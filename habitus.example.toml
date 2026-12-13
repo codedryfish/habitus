@@ -1,0 +1,35 @@
+# Copy to habitus.local.toml. Paths are relative to the working directory.
+data = "data"
+# render_dir = "data/renders"
+host = "127.0.0.1"
+port = 8765
+city = "London"
+latitude = 51.5072
+longitude = -0.1276
+timezone = "Europe/London"
+currency = "GBP"
+refresh_minutes = 60
+weather_enabled = true
+weather_timeout = 3
+
+comfy_url = "http://127.0.0.1:8189"
+checkpoint = "sd_xl_base_1.0.safetensors"
+# diffusers_model = "your-local-diffusers-folder"
+base_seed = 42001
+sample_width = 1024
+sample_height = 1024
+steps = 24
+guidance = 6.0
+render_timeout = 600
+
+[registers]
+work = "Work"
+social = "Social"
+street = "Street"
+home = "Home"
+
+[rotation]
+shoes = 2
+outerwear = 2
+suit = 3
+jacket = 2

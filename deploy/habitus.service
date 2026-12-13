@@ -1,0 +1,25 @@
+[Unit]
+Description=Habitus private wardrobe
+After=network-online.target
+
+[Service]
+Type=simple
+User=habitus
+Group=habitus
+WorkingDirectory=/opt/habitus
+Environment=HABITUS_CONFIG=/etc/habitus.toml
+Environment=HABITUS_DATA=/var/lib/habitus
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory=habitus
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/habitus/hab serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

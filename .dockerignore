@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!requirements.lock
+!pyproject.toml
+!habitus/
+!habitus/**
+!generate.py
+!seed_demo.py
+**/__pycache__/
+**/*.pyc
