@@ -62,10 +62,12 @@ class Config:
     )
     comfy_url: str = "http://127.0.0.1:8189"
     checkpoint: str = "sd_xl_base_1.0.safetensors"
+    diffusers_model: str | None = None
+    guidance: float = 6.0
     sample_width: int = 1024
     sample_height: int = 1024
     steps: int = 24
-    base_seed: int = 42000
+    base_seed: int = 42001
     render_timeout: int = 600
 
     @property
