@@ -1,0 +1,167 @@
+"""A dry run and a commit share exactly the same normalisation and validation."""
+
+import csv
+import hashlib
+import io
+import json
+import re
+from pathlib import Path
+
+from PIL import Image, ImageOps
+from pydantic import ValidationError
+
+from .config import Config
+from .db import DB, Row, atomic
+from .records import Garment, explain, garment, put_item, slugify
+
+MAX_PHOTO = 12 * 1024 * 1024
+MAX_TEXT = 4 * 1024 * 1024
+ALIASES = {
+    "id": "slug",
+    "identifier": "slug",
+    "item": "name",
+    "item_name": "name",
+    "garment": "name",
+    "type": "category",
+    "sub_category": "subcategory",
+    "color": "colours",
+    "colour": "colours",
+    "colors": "colours",
+    "primary_colour": "colours",
+    "fabric": "fibre",
+    "fiber": "fibre",
+    "material": "fibre",
+    "care": "care_class",
+    "care_type": "care_class",
+    "cost": "price",
+    "purchase_price": "price",
+    "purchase_date": "purchased",
+    "date_purchased": "purchased",
+    "context": "register",
+    "image": "photo",
+    "note": "notes",
+    "designer": "brand",
+}
+
+
+def photo(config: Config, raw: bytes) -> str:
+    if not raw or len(raw) > MAX_PHOTO:
+        raise ValueError("Choose a photo up to 12 MiB")
+    try:
+        with Image.open(io.BytesIO(raw), formats=["PNG", "JPEG", "WEBP"]) as im:
+            if im.width * im.height > 36_000_000:
+                raise ValueError("Maximum photo resolution is 36 megapixels")
+            original = ImageOps.exif_transpose(im).convert("RGB")
+    except (OSError, Image.DecompressionBombError, SyntaxError) as exc:
+        raise ValueError("Choose a valid JPEG, PNG or WebP photo") from exc
+    key = hashlib.sha256(raw).hexdigest() + ".jpg"
+    for folder, size in (("photos", 2200), ("thumbs", 520)):
+        original.thumbnail((size, size), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        original.save(out, "JPEG", quality=90, exif=b"")
+        atomic(config.data / folder / key, out.getvalue())
+    return key
+
+
+def canonical(name: str) -> str:
+    key = re.sub("[^a-z0-9]+", "_", name.strip().lower()).strip("_")
+    return ALIASES.get(key, key)
+
+
+def parse(text: str, fmt: str) -> list[Row]:
+    if len(text.encode()) > MAX_TEXT:
+        raise ValueError("Import limited to 4 MiB")
+    text = text.lstrip("\ufeff")
+    if fmt == "json":
+        data = json.loads(text)
+        records = data if isinstance(data, list) else [data]
+    elif fmt == "csv":
+        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+        headers = next(reader, [])
+        records = [
+            dict(zip(headers, line, strict=True))
+            if len(line) == len(headers)
+            else {"__error": "Column count differs from the header"}
+            for line in reader
+            if line
+        ]
+        if len(headers) != len(set(headers)):
+            raise ValueError("Duplicate CSV headers")
+    else:
+        raise ValueError("Expected csv or json")
+    if not 1 <= len(records) <= 5000:
+        raise ValueError("Supply 1 to 5000 rows")
+    return records
+
+
+def normalise(row: Row) -> Row:
+    if not isinstance(row, dict):
+        raise TypeError("Expected a JSON object")
+    if "__error" in row:
+        raise ValueError(str(row["__error"]))
+    data: Row = {}
+    for name, value in row.items():
+        key = canonical(name)
+        if key not in Garment.columns():
+            raise ValueError(f"Unknown column: {name}")
+        if key in data:
+            raise ValueError(f"Duplicate column: {key}")
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                continue
+            if key in ("category", "condition", "state", "care_class", "location"):
+                value = value.lower()
+            if key == "currency":
+                value = value.upper()
+        data[key] = value
+    data.setdefault("slug", slugify(str(data.get("name", ""))))
+    if not isinstance(data["slug"], str) or not data["slug"]:
+        raise ValueError("Supply a slug or name")
+    return data
+
+
+def ingest(
+    db: DB,
+    config: Config,
+    text: str,
+    fmt: str,
+    *,
+    commit: bool = False,
+    local_dir: Path | None = None,
+) -> Row:
+    results = []
+    seen = set()
+    for n, row in enumerate(parse(text, fmt), 1):
+        result: Row = {"row": n, "data": row, "error": None}
+        try:
+            data = normalise(row)
+            result["data"] = data
+            slug = data["slug"]
+            if slug in seen:
+                raise ValueError(f"Duplicate slug: {slug}")
+            seen.add(slug)
+            if (
+                local_dir
+                and isinstance(data.get("photo"), str)
+                and not re.fullmatch(r"[0-9a-f]{64}\.jpg", data["photo"])
+            ):
+                path = (local_dir / data["photo"]).resolve()
+                if not path.is_relative_to(local_dir.resolve()):
+                    raise ValueError("Keep imports and photos in the same directory tree")
+                with path.open("rb") as f:
+                    data["photo"] = photo(config, f.read(MAX_PHOTO + 1))
+            old = db.execute("SELECT * FROM items WHERE slug=?", (slug,)).fetchone()
+            result["action"] = "update" if old else "create"
+            result["data"] = garment(config, data, dict(old) if old else None)
+        except ValidationError as exc:
+            result["error"] = explain(exc)
+        except (ValueError, TypeError, OSError) as exc:
+            result["error"] = str(exc)
+        results.append(result)
+    valid = not any(r["error"] for r in results)
+    if commit and valid:
+        for result in results:
+            item = result["data"]
+            put_item(db, config, item, item["slug"] if result["action"] == "update" else None)
+    return {"rows": results, "valid": valid, "committed": valid and commit}
