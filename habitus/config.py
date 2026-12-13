@@ -100,7 +100,7 @@ class Config:
             or not -90 <= self.latitude <= 90
             or not -180 <= self.longitude <= 180
             or len(self.currency) != 3
-            or not self.currency.isalpha()
+            or not (self.currency.isascii() and self.currency.isalpha() and self.currency.isupper())
             or min(self.weather_timeout, self.render_timeout, self.steps) <= 0
             or any(n % 8 or not 256 <= n <= 2048 for n in (self.sample_width, self.sample_height))
         ):

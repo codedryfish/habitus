@@ -44,7 +44,7 @@ ALIASES = {
 }
 
 
-def photo(config: Config, raw: bytes) -> str:
+def photo(config: Config, raw: bytes, *, preview: bool = False) -> str:
     if not raw or len(raw) > MAX_PHOTO:
         raise ValueError("Choose a photo up to 12 MiB")
     try:
@@ -55,6 +55,8 @@ def photo(config: Config, raw: bytes) -> str:
     except (OSError, Image.DecompressionBombError, SyntaxError) as exc:
         raise ValueError("Choose a valid JPEG, PNG or WebP photo") from exc
     key = hashlib.sha256(raw).hexdigest() + ".jpg"
+    if preview:
+        return key
     for folder, size in (("photos", 2200), ("thumbs", 520)):
         original.thumbnail((size, size), Image.Resampling.LANCZOS)
         out = io.BytesIO()
@@ -132,6 +134,7 @@ def ingest(
 ) -> Row:
     results = []
     seen = set()
+    files: dict[str, Path] = {}
     for n, row in enumerate(parse(text, fmt), 1):
         result: Row = {"row": n, "data": row, "error": None}
         try:
@@ -141,6 +144,7 @@ def ingest(
             if slug in seen:
                 raise ValueError(f"Duplicate slug: {slug}")
             seen.add(slug)
+            key = None
             if (
                 local_dir
                 and isinstance(data.get("photo"), str)
@@ -149,11 +153,17 @@ def ingest(
                 path = (local_dir / data["photo"]).resolve()
                 if not path.is_relative_to(local_dir.resolve()):
                     raise ValueError("Keep imports and photos in the same directory tree")
+                if not path.is_file():
+                    raise ValueError("Photo must be a regular file")
                 with path.open("rb") as f:
-                    data["photo"] = photo(config, f.read(MAX_PHOTO + 1))
+                    key = photo(config, f.read(MAX_PHOTO + 1), preview=True)
+                files[key] = path
+                data["photo"] = None
             old = db.execute("SELECT * FROM items WHERE slug=?", (slug,)).fetchone()
             result["action"] = "update" if old else "create"
             result["data"] = garment(config, data, dict(old) if old else None)
+            if key:
+                result["data"]["photo"] = key
         except ValidationError as exc:
             result["error"] = explain(exc)
         except (ValueError, TypeError, OSError) as exc:
@@ -161,6 +171,10 @@ def ingest(
         results.append(result)
     valid = not any(r["error"] for r in results)
     if commit and valid:
+        for expected, path in files.items():
+            with path.open("rb") as f:
+                if photo(config, f.read(MAX_PHOTO + 1)) != expected:
+                    raise ValueError("Photo changed during import")
         for result in results:
             item = result["data"]
             put_item(db, config, item, item["slug"] if result["action"] == "update" else None)
